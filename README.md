@@ -1,0 +1,2 @@
+# structzilla
+YAML / JSON editor
