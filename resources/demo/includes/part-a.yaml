@@ -1,0 +1,6 @@
+partA:
+  id: "A"
+  values:
+    - 1
+    - 2
+    - 3

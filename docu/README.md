@@ -1,0 +1,48 @@
+# Structzilla
+
+Structzilla is a desktop YAML/JSON editor built with Electron and JavaScript. It provides text editing with code folding, line-number type annotations, tabs for multiple files, recent file history, zoom with Ctrl + mouse wheel, a settings dialog (theme and history size), and a context menu with structure insert helpers.
+
+This document describes the current state of the implementation and usage.
+
+## Features (Current State)
+
+- Text editor powered by Monaco with folding support.
+- Tabs: open multiple files simultaneously, switch via tab bar.
+- Line number gutter shows per-line type hints; YAML array items include a computed index like `[0]`.
+- Dark/Light/System theme selection with Electron native theme integration.
+- File history stored locally and exposed under File → Recent Files.
+- Ctrl + mouse wheel zoom to change editor font size.
+- Context menu: Insert String, Insert Array, Insert Scalar (YAML/JSON with simple templates).
+- Settings dialog to change theme (default: system) and history size (default: 10).
+- Demo files under `resources/demo` including YAML anchors/aliases and custom `!include` examples.
+
+## Notable Notes
+
+- YAML/JSON type hints currently use heuristics. For production, prefer AST-based mapping using `yaml` (CST) and `jsonc-parser` ranges.
+- Right-of-line-number display is implemented by customizing Monaco `lineNumbers` to render both number and type.
+- The include syntax in the demo (`!include`) is illustrative; no resolver is implemented.
+
+## Run (Development)
+
+1. Install dependencies: `npm install`
+2. Start the app: `npm run dev`
+
+## Build (Linux test executable)
+
+- Create Linux build: `npm run build` (uses electron-builder with AppImage target by default)
+
+## Project Structure
+
+- `src/main` – Electron main process (window creation, menus, IPC, settings/theme)  
+- `src/preload.js` – Safe IPC bridge (`window.api`)  
+- `src/renderer` – UI (tabs, editor, context menu, settings dialog)  
+- `resources/demo` – Example YAML/JSON and include files  
+- `docu` – Documentation
+
+## Roadmap
+
+- Replace heuristic type detection with AST-based mapping for precise types and array indices.
+- Add YAML language services for richer folding, validation, and hover info.
+- Implement include resolution (`!include`) preview/navigation.
+- Add undo-safe insert commands aware of current indentation and context.
+

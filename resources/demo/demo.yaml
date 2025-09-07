@@ -1,0 +1,30 @@
+# Demo YAML showcasing anchors, aliases, and includes
+
+defaults: &defaults
+  name: "Default Name"
+  enabled: true
+  retries: 3
+  window:
+    width: 1280
+    height: 800
+
+profiles:
+  - *defaults
+  - &alt
+    name: "Alternate"
+    enabled: false
+    window:
+      width: 1440
+      height: 900
+
+include_examples:
+  - !include ./includes/part-a.yaml
+  - !include ./includes/part-b.yaml
+
+list:
+  - "item-1"
+  - "item-2"
+
+notes: |
+  Multi-line string using block scalar.
+  Second line.

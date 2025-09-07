@@ -1,0 +1,130 @@
+:root {
+  --bg: #0f111a;
+  --fg: #e6e6e6;
+  --muted: #9aa0a6;
+  --accent: #4f8cff;
+  --border: #2a2e3a;
+}
+
+[data-theme="light"] {
+  --bg: #ffffff;
+  --fg: #202124;
+  --muted: #5f6368;
+  --accent: #1a73e8;
+  --border: #dadce0;
+}
+
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, sans-serif;
+}
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.app-header .spacer { flex: 1; }
+.app-header button {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+.app-header button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.tab {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: rgba(255,255,255,0.03);
+  cursor: pointer;
+}
+.tab.active {
+  background: rgba(79, 140, 255, 0.15);
+  border-color: var(--accent);
+}
+#editor-container { position: absolute; inset: 110px 0 0 0; }
+.editor { width: 100%; height: calc(100vh - 110px); }
+
+/* Ensure gutter has room and does not overlap code */
+.monaco-editor .margin .line-numbers {
+  display: grid;
+  grid-template-columns: var(--num-w-px, 3ch) 1fr;
+  column-gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.monaco-editor .margin .line-numbers .ln-num { grid-column: 1; text-align: right; }
+.monaco-editor .margin .line-numbers .type-col { grid-column: 2; opacity: 0.9; }
+/* Do not add extra padding to margin to avoid overlap with code view */
+
+.context-menu {
+  position: fixed;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.4);
+  border-radius: 6px;
+  z-index: 1000;
+}
+.context-menu.hidden { display: none; }
+.context-menu > div { padding: 8px 12px; cursor: pointer; }
+.context-menu > div:hover { background: rgba(79, 140, 255, 0.15); }
+
+dialog {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 8px;
+}
+dialog form { display: grid; gap: 10px; min-width: 360px; }
+dialog label { display: grid; gap: 4px; }
+dialog input, dialog select {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+dialog menu { display: flex; gap: 8px; justify-content: end; }
+
+/* E2E deterministic styles (enabled via data-e2e="1") */
+[data-e2e="1"] .monaco-editor .cursor { display: none !important; }
+[data-e2e="1"] * { transition: none !important; animation: none !important; }
+.monaco-editor .margin { position: relative; }
+
+#type-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  color: var(--muted);
+  z-index: 2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+#type-overlay .type-row { position: absolute; left: 0; right: 0; line-height: 1; text-align: right; }
+
+/* Revert any custom layout on Monaco line numbers; let Monaco handle layout */
+.monaco-editor .margin .line-numbers { display: block; white-space: pre; }

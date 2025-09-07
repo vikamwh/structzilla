@@ -1,0 +1,5 @@
+partB:
+  id: "B"
+  flags:
+    - "x"
+    - "y"

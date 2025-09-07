@@ -1,0 +1,63 @@
+{
+  "name": "structzilla",
+  "version": "0.1.0",
+  "description": "Structzilla – YAML/JSON editor with folding, type gutter, tabs, and history",
+  "main": "src/main/main.js",
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "build": "electron-builder --linux",
+    "clean": "rm -rf dist build node_modules",
+    "lint": "eslint .",
+    "test": "vitest run tests/unit",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "e2e:update": "playwright test --update-snapshots",
+    "e2e:trace": "PLAYWRIGHT_JUNIT_OUTPUT=./tests/.artifacts npx playwright test --trace on"
+  },
+  "dependencies": {
+    "electron-store": "^8.1.0",
+    "jsonc-parser": "^3.3.1",
+    "monaco-editor": "^0.51.0",
+    "yaml": "^2.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.47.2",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.3",
+    "eslint": "^9.9.0",
+    "playwright": "^1.47.2",
+    "vitest": "^2.0.5",
+    "xvfb": "^0.4.0"
+  },
+  "build": {
+    "appId": "com.example.structzilla",
+    "productName": "Structzilla",
+    "files": [
+      "src/**/*",
+      "resources/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development"
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}
