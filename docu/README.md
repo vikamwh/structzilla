@@ -31,6 +31,16 @@ This document describes the current state of the implementation and usage.
 
 - Create Linux build: `npm run build` (uses electron-builder with AppImage target by default)
 
+## Build (Windows)
+
+- Create Windows build (installer): `npm run build:win`
+  - Produces NSIS installer under `dist/` (e.g., `Structzilla Setup x.y.z.exe`).
+  
+- Create Windows portable (no installer): `npm run build:win:portable`
+  - Produces a single portable `.exe` under `dist/` (no Setup).
+  - No native modules are used, so no extra toolchain is required beyond Node.js and `npm install`.
+  - Optional: code signing can be configured via electron-builder if needed (not required for local builds).
+
 ## Project Structure
 
 - `src/main` – Electron main process (window creation, menus, IPC, settings/theme)  
@@ -45,4 +55,3 @@ This document describes the current state of the implementation and usage.
 - Add YAML language services for richer folding, validation, and hover info.
 - Implement include resolution (`!include`) preview/navigation.
 - Add undo-safe insert commands aware of current indentation and context.
-

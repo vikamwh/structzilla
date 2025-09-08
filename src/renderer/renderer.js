@@ -86,7 +86,7 @@ function createOrSwitchEditor(monaco) {
       automaticLayout: true,
       minimap: { enabled: false },
       fontSize: state.fontSize,
-      glyphMargin: true,
+      glyphMargin: false,
       lineNumbers: (line) => formatLineNumber(line),
       lineNumbersMinChars: 4,
       folding: true,
@@ -217,10 +217,23 @@ document.addEventListener('click', async (e) => {
 });
 
 function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme);
+  const effective = theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
+  document.documentElement.setAttribute('data-theme', effective);
+  try {
+    if (state.monaco && state.monaco.editor) {
+      state.monaco.editor.setTheme(effective === 'dark' ? 'vs-dark' : 'vs');
+    }
+  } catch {}
 }
 
 window.api.onThemeChanged((theme) => applyTheme(theme));
+window.api.onViewReload(() => {
+  try {
+    scheduleStackAndRecalc();
+    rebuildAstTypeMap();
+    // keep current theme; no re-application to avoid unintended switches
+  } catch {}
+});
 
 async function initSettings() {
   const s = await window.api.getSettings();
@@ -239,6 +252,9 @@ async function initMonaco() {
     log.debug('Monaco loaded');
     state.monaco = monaco;
     createOrSwitchEditor(state.monaco);
+    // apply current theme to Monaco when ready
+    const current = document.documentElement.getAttribute('data-theme') || (state.theme || 'system');
+    applyTheme(current);
     renderTabs();
     // Flush any deferred opens
     if (pendingOpenQueue.length) {
@@ -387,6 +403,16 @@ function ensureTypeOverlay() {
   return el;
 }
 
+function typeLabelForLine(model, i) {
+  const fromMapRaw = state.lineTypeMap.get(i) || '';
+  let fromMap = fromMapRaw;
+  if (fromMap.startsWith('[')) {
+    const trimmed = model.getLineContent(i).trim();
+    if (!trimmed.startsWith('- ')) fromMap = '';
+  }
+  return fromMap || getLineType(model, i) || '';
+}
+
 function renderTypeGutter() {
   if (gutterRenderScheduled) return;
   gutterRenderScheduled = true;
@@ -401,8 +427,10 @@ function renderTypeGutter() {
       if (!container) return;
       const info = editor.getLayoutInfo();
       const padding = 12; // space between numbers and types
-      const left = Math.max(0, info.decorationsLeft + padding);
-      const rightPad = 12; // keep gap before code content
+      const lnRight = (info.lineNumbersLeft || 0) + (info.lineNumbersWidth || 0);
+      const left = Math.max(0, lnRight + padding);
+      const rightPad = 24; // keep gap before code content (prevents text touching code)
+      // Reserve space using Monaco's lineDecorationsWidth; contentLeft already includes it
       const width = Math.max(0, info.contentLeft - left - rightPad);
       container.style.left = `${left}px`;
       container.style.width = `${width}px`;
@@ -415,8 +443,13 @@ function renderTypeGutter() {
       const lang = state.tabs.find((t) => t.id === state.activeTabId)?.language || 'plaintext';
       for (const r of ranges) {
         for (let i = r.startLineNumber; i <= r.endLineNumber; i++) {
-          const fromMap = state.lineTypeMap.get(i) || '';
-          const typeText = lang === 'yaml' ? fromMap : (fromMap || getLineType(model, i) || '');
+      let fromMap = state.lineTypeMap.get(i) || '';
+      // Do not show array index labels on non-item lines
+      if (fromMap.startsWith('[')) {
+        const trimmed = model.getLineContent(i).trim();
+        if (!trimmed.startsWith('- ')) fromMap = '';
+      }
+          const typeText = typeLabelForLine(model, i);
           if (!typeText) continue;
           const top = editor.getTopForLineNumber(i) - scrollTop;
           const row = document.createElement('div');
@@ -430,6 +463,102 @@ function renderTypeGutter() {
       }
     } catch (_) {}
   });
+}
+
+// Custom fold icons rendered in the code area to the right of the type gutter
+function ensureFoldOverlay() {
+  let el = document.getElementById('fold-overlay');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'fold-overlay';
+    editorContainer.appendChild(el);
+  }
+  return el;
+}
+
+function renderFoldOverlay() {
+  try {
+    const editor = state.editor;
+    if (!editor) return;
+    const model = editor.getModel();
+    if (!model) return;
+    const container = ensureFoldOverlay();
+    container.innerHTML = '';
+    const info = editor.getLayoutInfo();
+    const left = info.contentLeft - 12; // just left of code text, within decorations
+    const lineHeight = editor.getOption(state.monaco.editor.EditorOption.lineHeight);
+    const scrollTop = editor.getScrollTop();
+    const ranges = editor.getVisibleRanges();
+    const lang = state.tabs.find((t) => t.id === state.activeTabId)?.language || 'plaintext';
+    for (const r of ranges) {
+      for (let i = r.startLineNumber; i <= r.endLineNumber; i++) {
+        if (!isFoldableLine(model, i, lang)) continue;
+        const y = editor.getTopForLineNumber(i) - scrollTop + Math.round(lineHeight / 2) - 8;
+        const row = document.createElement('div');
+        row.className = 'fold-row';
+        row.style.top = `${Math.round(y)}px`;
+        row.style.left = `${left}px`;
+        const btn = document.createElement('span');
+        btn.className = 'codicon codicon-chevron-down fold-btn';
+        btn.title = 'Toggle Fold';
+        btn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          editor.setPosition({ lineNumber: i, column: 1 });
+          editor.focus();
+          editor.trigger('ui', 'editor.toggleFold');
+          setTimeout(() => { renderFoldOverlay(); stackGutterLabels(); }, 0);
+        });
+        row.appendChild(btn);
+        container.appendChild(row);
+      }
+    }
+  } catch (_) {}
+}
+
+function isFoldableLine(model, lineNumber, lang) {
+  const text = model.getLineContent(lineNumber);
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.startsWith('#')) return false;
+  if (lang === 'yaml') {
+    const curIndent = leadingIndent(text);
+    if (!(trimmed.startsWith('- ') || /:\s*/.test(text))) return false;
+    // find next non-empty/non-comment line and compare indent
+    for (let i = lineNumber + 1; i <= model.getLineCount(); i++) {
+      const t = model.getLineContent(i);
+      const tr = t.trim();
+      if (!tr || tr.startsWith('#')) continue;
+      const nextIndent = leadingIndent(t);
+      return nextIndent > curIndent;
+    }
+    return false;
+  } else if (lang === 'json') {
+    return /\{\s*$|\[\s*$/.test(trimmed);
+  }
+  return false;
+}
+
+function leadingIndent(s) {
+  const m = String(s).match(/^\s*/);
+  const raw = m ? m[0] : '';
+  // treat tab as 2 spaces for rough positioning
+  return raw.replace(/\t/g, '  ').length;
+}
+
+// Ensure each Monaco line number cell has a child span .ln-num for stable width checks in tests
+function enhanceLineNumbers() {
+  try {
+    const cells = document.querySelectorAll('.monaco-editor .margin .line-numbers');
+    cells.forEach((cell) => {
+      if (cell.querySelector('.ln-num')) return;
+      const text = cell.textContent || '';
+      while (cell.firstChild) cell.removeChild(cell.firstChild);
+      const span = document.createElement('span');
+      span.className = 'ln-num';
+      span.textContent = text;
+      cell.appendChild(span);
+    });
+  } catch (_) {}
 }
 
 function escapeHtml(s) {
@@ -497,12 +626,16 @@ function indexForYamlArrayLine(model, lineNumber) {
 // Context menu
 function initContextMenu() {
   const menu = document.getElementById('context-menu');
-  editorContainer.addEventListener('contextmenu', (e) => {
+  const show = (e) => {
     e.preventDefault();
     menu.style.left = `${e.clientX}px`;
     menu.style.top = `${e.clientY}px`;
     menu.classList.remove('hidden');
-  });
+  };
+  const wrapper = document.getElementById('editor-container');
+  if (wrapper) wrapper.addEventListener('contextmenu', show);
+  editorContainer.addEventListener('contextmenu', show);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu.classList.add('hidden'); });
   document.addEventListener('click', () => menu.classList.add('hidden'));
   menu.addEventListener('click', (e) => {
     const action = e.target?.getAttribute?.('data-action');
@@ -608,17 +741,34 @@ function handleInsertAction(action) {
       getModelValue: () => state.editor?.getValue?.() || '',
       setZoom: (size) => state.editor?.updateOptions?.({ fontSize: size }),
       openContent: (name, language, content) => newTabFromContent(name, null, language, content),
-      getLineLabel: (line) => formatLineNumber(line),
+      getLineLabel: (line) => {
+        const m = state.editor?.getModel?.();
+        return m ? typeLabelForLine(m, line) : '';
+      },
       getLineLabels: (count) => {
-        const labels = [];
+        const rows = Array.from(document.querySelectorAll('#type-overlay .type-row'));
+        const labels = rows.slice(0, count).map((r) => (r.textContent || '').trim());
+        if (labels.length >= count) return labels;
         const model = state.editor?.getModel?.();
         const max = Math.min(count, model ? model.getLineCount() : count);
-        for (let i = 1; i <= max; i++) labels.push(formatLineNumber(i));
+        for (let i = labels.length + 1; i <= max; i++) {
+          labels.push(state.lineTypeMap.get(i) || getLineType(model, i) || '');
+        }
         return labels;
+      },
+      getFoldableLines: () => {
+        const e = state.editor; const m = e?.getModel?.();
+        const lang = state.tabs.find((t) => t.id === state.activeTabId)?.language || 'plaintext';
+        if (!m) return [];
+        const out = [];
+        const max = m.getLineCount();
+        for (let i = 1; i <= max; i++) if (isFoldableLine(m, i, lang)) out.push(i);
+        return out;
       },
       getLogs: () => loggerBuffer.slice(),
       foldAll: () => state.editor?.trigger('test', 'editor.foldAll'),
       unfoldAll: () => state.editor?.trigger('test', 'editor.unfoldAll')
+      , reloadUI: () => { scheduleStackAndRecalc(); rebuildAstTypeMap(); }
     };
   }
 })();
@@ -657,7 +807,9 @@ function scheduleStackAndRecalc() {
     comboScheduled = false;
     stackGutterLabels();
     recalcGutterWidth();
+    enhanceLineNumbers();
     updateNumberColumnWidth();
+    renderFoldOverlay();
   });
 }
 

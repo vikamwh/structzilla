@@ -24,7 +24,7 @@ Erstelle einen Editor für YAML und JSON Files.
   - insert Array, insert String etc.
     - für YAML gilt:
     - zur eindeutigen Darstellung habe verwende ich >Text< für den Text
-      - >"Demo"< bedeutet den Text "Demo". die >< sind also nur zur Abgrenzung.
+      - Beispiel >"Demo"< bedeutet den Text "Demo". die >< sind also nur zur Abgrenzung.
     - bei einem String soll automatisch folgender Text erstellt werden: >: ""< und der Cursor soll am Anfang stehen (wo dann der String-Name eingegeben werden muss)
     - bei einem Array soll bereits ein Eintrag mit einem >- < auf entsprechender Ebene erstellt werden
       - Der Cursor soll eine Zeile darüber stehen, wo der Array-Name eingetragen werden muss
@@ -61,7 +61,7 @@ Erstelle einen Editor für YAML und JSON Files.
   Testmodus
 
   - Füge process.env.E2E_TEST=1 hinzu; deaktiviere Animationen/Transitions, setze deterministische Editor-Optionen (fixe Monospace-Font, keine Ligaturen, stabiler
-  Cursorstil), erzwinge Theme (light/dark) via Hook/IPC, fixiere Fenster/Viewport (z. B. 1280×800) und unterstütze ELECTRON_DISABLE_GPU=1.
+    Cursorstil), erzwinge Theme (light/dark) via Hook/IPC, fixiere Fenster/Viewport (z. B. 1280×800) und unterstütze ELECTRON_DISABLE_GPU=1.
   - Implementiere window.__test Hooks: openFiles(paths), setTheme(theme), getModelValue(), setZoom(px), optional toggleFold(line).
   - Ergänze stabile Marker: data-testid für Header-Buttons, #tabs, .tab, #editor, #context-menu, #settings-dialog.
 
@@ -75,9 +75,9 @@ Erstelle einen Editor für YAML und JSON Files.
 
   - Nutze Playwright für Electron (_electron.launch({ args: ['.'] })), greife erstes Fenster.
   - Funktionale Szenarien: App startet (Titel/Toolbar sichtbar), Demo-Datei via Test-Hook öffnen (Tab sichtbar, Inhalt geladen), Rechtsklick → Kontextmenü → „Insert
-  String“ verändert Model, Settings öffnen und Theme wechseln (data-theme ändert sich), Zoom per Ctrl+Wheel oder Hook, File-History nach Save sichtbar.
+    String“ verändert Model, Settings öffnen und Theme wechseln (data-theme ändert sich), Zoom per Ctrl+Wheel oder Hook, File-History nach Save sichtbar.
   - Visuelle Szenen mit Baselines (fester Viewport): light-initial.png, dark-initial.png, tabs-two-files.png, context-menu.png, settings-dialog.png, folding-
-  collapsed.png, folding-expanded.png, zoom-120.png.
+    collapsed.png, folding-expanded.png, zoom-120.png.
   - Lege Baselines im Repo unter tests/__screenshots__ ab; biete Update-Script.
 
   Stabilität Visueller Tests
@@ -106,4 +106,3 @@ Erstelle einen Editor für YAML und JSON Files.
   - verwende für GUI Tests Playwright
   - baue ein performantes Logging ein das man bei Bedarf aktivieren kann. Nutze das Logging bei Bedarf auch für Tests.
   - schreibe umfassende Tests. Teste jedes Feature ausgiebig.
-   

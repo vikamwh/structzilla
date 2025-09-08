@@ -141,7 +141,11 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
-        { role: 'reload' },
+        {
+          label: 'Reload UI',
+          accelerator: 'Ctrl+R',
+          click: () => { if (mainWindow) mainWindow.webContents.send('view-reload'); }
+        },
         { role: 'toggleDevTools' },
         { type: 'separator' },
         { role: 'resetZoom' },

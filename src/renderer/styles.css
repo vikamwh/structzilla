@@ -122,9 +122,35 @@ dialog menu { display: flex; gap: 8px; justify-content: end; }
   z-index: 2;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
   font-variant-numeric: tabular-nums;
+  padding-right: 6px; /* ensure a small visual gap to code */
 }
 
 #type-overlay .type-row { position: absolute; left: 0; right: 0; line-height: 1; text-align: right; }
 
 /* Revert any custom layout on Monaco line numbers; let Monaco handle layout */
 .monaco-editor .margin .line-numbers { display: block; white-space: pre; }
+
+/* Hide Monaco's default folding icons in the gutter; we render ours in code area */
+.monaco-editor .margin .folding, 
+.monaco-editor .codicon-folding-collapsed, 
+.monaco-editor .codicon-folding-expanded {
+  display: none !important;
+}
+
+/* Our fold overlay positioned in code area */
+#fold-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none; /* children re-enable on themselves */
+  z-index: 3; /* above type overlay */
+}
+#fold-overlay .fold-row {
+  position: absolute;
+  height: 0;
+}
+#fold-overlay .fold-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--muted);
+}

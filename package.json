@@ -10,6 +10,8 @@
     "start": "electron .",
     "dev": "electron .",
     "build": "electron-builder --linux",
+    "build:win": "electron-builder --win",
+    "build:win:portable": "electron-builder --win portable",
     "clean": "rm -rf dist build node_modules",
     "lint": "eslint .",
     "test": "vitest run tests/unit",
@@ -19,9 +21,11 @@
     "e2e:trace": "PLAYWRIGHT_JUNIT_OUTPUT=./tests/.artifacts npx playwright test --trace on"
   },
   "dependencies": {
+    "codex": "^0.2.3",
     "electron-store": "^8.1.0",
     "jsonc-parser": "^3.3.1",
     "monaco-editor": "^0.51.0",
+    "openai": "^5.19.1",
     "yaml": "^2.5.0"
   },
   "devDependencies": {

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   onThemeChanged: (cb) => ipcRenderer.on('theme-changed', (_e, theme) => cb(theme)),
   onOpenSettings: (cb) => ipcRenderer.on('open-settings', () => cb()),
   onOpenAbout: (cb) => ipcRenderer.on('open-about', () => cb()),
+  onViewReload: (cb) => ipcRenderer.on('view-reload', () => cb()),
 
   // Env info for testing
   getEnv: async () => ({ E2E_TEST: isE2E })
@@ -30,20 +31,52 @@ contextBridge.exposeInMainWorld('api', {
     if (!YAML || typeof text !== 'string') return [];
     try {
       const doc = YAML.parseDocument(text, { version: '1.2', keepCstNodes: true, keepNodeTypes: true });
-      const lines = text.split(/\r?\n/);
-      const offsetToLine = (offset) => {
-        let acc = 0;
-        for (let i = 0; i < lines.length; i++) {
-          const len = lines[i].length + 1; // +1 for newline (approx)
-          if (acc + len > offset) return i + 1;
-          acc += len;
+      // Robust offset->line mapping supporting both LF and CRLF
+      const lineStarts = [0];
+      for (let i = 0; i < text.length; ) {
+        const ch = text.charCodeAt(i);
+        if (ch === 13 /*\r*/ || ch === 10 /*\n*/ ) {
+          // handle CRLF as a single newline
+          if (ch === 13 && i + 1 < text.length && text.charCodeAt(i + 1) === 10) {
+            i += 2;
+          } else {
+            i += 1;
+          }
+          lineStarts.push(i);
+          continue;
         }
-        return lines.length;
+        i++;
+      }
+      const offsetToLine = (offset) => {
+        // binary search greatest index <= offset
+        let lo = 0, hi = lineStarts.length - 1, ans = 0;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const v = lineStarts[mid];
+          if (v <= offset) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
+        }
+        return ans + 1; // 1-based
       };
       const res = new Map();
       const add = (offset, label) => {
         const ln = offsetToLine(offset);
         if (!res.has(ln)) res.set(ln, label);
+      };
+      const adjustToBulletLine = (offset) => {
+        const ln = offsetToLine(offset);
+        for (let k = 0; k <= 3; k++) {
+          const L = ln - k;
+          if (L < 1) break;
+          const lineStart = lineStarts[L - 1];
+          const nextStart = lineStarts[L] ?? text.length;
+          const lineText = text.slice(lineStart, nextStart);
+          const trimmed = lineText.trimStart();
+          if (trimmed.startsWith('- ')) {
+            const delta = lineText.indexOf('- ');
+            return lineStart + (delta >= 0 ? delta : 0);
+          }
+        }
+        return offset;
       };
       const typeOfNode = (n) => {
         if (!n) return '';
@@ -83,7 +116,8 @@ contextBridge.exposeInMainWorld('api', {
           items.forEach((it, idx) => {
             const node = it && (it.value ?? it);
             const itemRange = (it && (it.range || (it.cstNode && it.cstNode.range))) || (node && (node.range || (node.cstNode && node.cstNode.range)));
-            const start = Array.isArray(itemRange) ? itemRange[0] : (itemRange && itemRange.start) || 0;
+            let start = Array.isArray(itemRange) ? itemRange[0] : (itemRange && itemRange.start) || 0;
+            start = adjustToBulletLine(start);
             const lbl = typeOfNode(node);
             if (lbl) add(start, `[${idx}] ${lbl}`);
             visitNode(node);

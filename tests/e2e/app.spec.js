@@ -127,6 +127,12 @@ test('settings dialog and theme switch to dark', async () => {
   await win.evaluate(() => window.__test.setTheme('dark'));
   const theme = await win.evaluate(() => document.documentElement.getAttribute('data-theme'));
   expect(theme).toBe('dark');
+  const bg = await win.evaluate(() => {
+    const el = document.querySelector('.monaco-editor .monaco-editor-background') || document.querySelector('.monaco-editor');
+    return el ? getComputedStyle(el).backgroundColor : '';
+  });
+  // Expect dark-ish background (not white)
+  expect(bg).not.toMatch(/rgb\(255,\s*255,\s*255\)/);
   await app.close();
 });
 
@@ -195,13 +201,32 @@ test('buttons disabled/enabled states respond to editor activity', async () => {
   await app.close();
 });
 
+test('view reload does not clear editor content', async () => {
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, E2E_TEST: '1', ELECTRON_DISABLE_GPU: '1' } });
+  const win = await app.firstWindow();
+  await win.waitForFunction(() => !!document.querySelector('.monaco-editor'));
+  await win.evaluate(() => window.__test.openContent('tmp.yaml', 'yaml', 'root:\n  a: 1\n'));
+  await win.evaluate(() => {
+    const e = window.monaco.editor.getEditors()[0];
+    const m = e.getModel();
+    m.setValue(m.getValue() + '  b: 2\n');
+  });
+  const before = await win.evaluate(() => window.__test.getModelValue());
+  await win.evaluate(() => window.__test.reloadUI());
+  const after = await win.evaluate(() => window.__test.getModelValue());
+  expect(after).toBe(before);
+  await app.close();
+});
+
 test('gutter shows YAML types and indices', async () => {
   const app = await electron.launch({ args: ['.'], env: { ...process.env, E2E_TEST: '1', ELECTRON_DISABLE_GPU: '1' } });
   const win = await app.firstWindow();
   await win.waitForFunction(() => !!document.querySelector('.monaco-editor'));
   const yaml = 'root:\n  arr:\n    - 1\n    - 2\n  key: "x"\n';
   await win.evaluate((content) => window.__test.openContent('sample.yaml', 'yaml', content), yaml);
+  await win.evaluate(() => window.__test.reloadUI());
   // Check types via overlay rows (not in number gutter)
+  await win.waitForFunction(() => document.querySelectorAll('#type-overlay .type-row').length > 0);
   const overlayTexts = await win.evaluate(() => Array.from(document.querySelectorAll('#type-overlay .type-row')).slice(0, 20).map(e => e.textContent.trim()));
   const hasObject = overlayTexts.some(t => t.includes('object'));
   const hasIndex0Number = overlayTexts.some(t => t.includes('[0] number'));
@@ -246,6 +271,16 @@ test('gutter shows YAML types and indices', async () => {
   });
   const typeRowsAfter = await win.evaluate(() => document.querySelectorAll('#type-overlay .type-row').length);
   expect(typeRowsAfter).toBeGreaterThan(0);
+  // Es gibt einen sichtbaren Abstand zwischen Typ-Overlay (rechts) und Codebereich (links)
+  const spacingOK = await win.evaluate(() => {
+    const overlay = document.getElementById('type-overlay');
+    const view = document.querySelector('.monaco-editor .view-lines');
+    if (!overlay || !view) return false;
+    const o = overlay.getBoundingClientRect();
+    const v = view.getBoundingClientRect();
+    return Math.round(v.left - o.right) >= 8; // mindestens 8px Abstand
+  });
+  expect(spacingOK).toBeTruthy();
   await app.close();
 });
 
@@ -262,5 +297,68 @@ test('gutter shows JSON types', async () => {
   const hasNumber = labels.some(x => x.includes('number'));
   const hasString = labels.some(x => x.includes('string'));
   expect(hasObject && hasArray && hasNumber && hasString).toBeTruthy();
+  await app.close();
+});
+
+test('demo.yaml: no array index on nested mapping keys', async () => {
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, E2E_TEST: '1', ELECTRON_DISABLE_GPU: '1' } });
+  const win = await app.firstWindow();
+  await win.waitForFunction(() => !!document.querySelector('.monaco-editor'));
+  const demoPath = path.resolve(__dirname, '../../resources/demo/demo.yaml');
+  const demoContent = fs.readFileSync(demoPath, 'utf8');
+  await win.evaluate(({ name, lang, content }) => window.__test.openContent(name, lang, content), { name: 'demo.yaml', lang: 'yaml', content: demoContent });
+  // Find the line number for the key: name: "Alternate"
+  const lineInfo = await win.evaluate(() => {
+    const e = window.monaco.editor.getEditors()[0];
+    const m = e.getModel();
+    for (let i = 1; i <= m.getLineCount(); i++) {
+      const t = m.getLineContent(i);
+      if (/^\s*name:\s*"Alternate"/.test(t)) return i;
+    }
+    return -1;
+  });
+  expect(lineInfo).toBeGreaterThan(0);
+  const label = await win.evaluate((ln) => window.__test.getLineLabel(ln), lineInfo);
+  // Should be a plain type (string), not an indexed array item
+  expect(label.includes('[')).toBeFalsy();
+  expect(label).toBe('string');
+  await app.close();
+});
+
+test('fold controls render in code area (right of types)', async () => {
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, E2E_TEST: '1', ELECTRON_DISABLE_GPU: '1' } });
+  const win = await app.firstWindow();
+  await win.waitForFunction(() => !!document.querySelector('.monaco-editor'));
+  await win.evaluate(() => window.__test.openContent('fold.yaml', 'yaml', 'root:\n  obj:\n    a: 1\n    b: 2\n'));
+  await win.waitForFunction(() => document.querySelectorAll('#fold-overlay .fold-btn').length > 0);
+  // Measure positions
+  const [overlayRight, viewLeft, iconMinLeft] = await win.evaluate(() => {
+    const overlay = document.getElementById('type-overlay');
+    const view = document.querySelector('.monaco-editor .view-lines');
+    const o = overlay.getBoundingClientRect();
+    const v = view.getBoundingClientRect();
+    // use custom fold overlay icons
+    const icons = Array.from(document.querySelectorAll('#fold-overlay .fold-btn'));
+    const lefts = icons.map(el => el.getBoundingClientRect().left);
+    const minLeft = lefts.length ? Math.min(...lefts) : v.left; // if not found, assume at view left
+    return [Math.round(o.right), Math.round(v.left), Math.round(minLeft)];
+  });
+  // Fold icons should be to the right of the type overlay and not overlap it
+  expect(iconMinLeft >= overlayRight).toBeTruthy();
+  await app.close();
+});
+
+test('fold icons presence/absence on demo.yaml lines', async () => {
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, E2E_TEST: '1', ELECTRON_DISABLE_GPU: '1' } });
+  const win = await app.firstWindow();
+  await win.waitForFunction(() => !!document.querySelector('.monaco-editor'));
+  const demoPath = path.resolve(__dirname, '../../resources/demo/demo.yaml');
+  const demoContent = fs.readFileSync(demoPath, 'utf8');
+  await win.evaluate(({ name, lang, content }) => window.__test.openContent(name, lang, content), { name: 'demo.yaml', lang: 'yaml', content: demoContent });
+  const linesWithIcons = await win.evaluate(() => window.__test.getFoldableLines());
+  // Fold on defaults (3), profiles (11), alt item (13), include_examples (20), list (24)
+  expect(linesWithIcons).toEqual(expect.arrayContaining([3, 11, 13, 20, 24]));
+  // No fold on simple items (12 '*defaults', 21/22 includes, 25/26 strings)
+  expect(linesWithIcons).toEqual(expect.not.arrayContaining([12, 21, 22, 25, 26]));
   await app.close();
 });
