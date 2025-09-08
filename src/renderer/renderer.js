@@ -8,7 +8,8 @@ const state = {
   monaco: null,
   fontSize: 14,
   theme: 'system',
-  lineTypeMap: new Map()
+  lineTypeMap: new Map(),
+  isE2E: false
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -87,6 +88,7 @@ function createOrSwitchEditor(monaco) {
       minimap: { enabled: false },
       fontSize: state.fontSize,
       glyphMargin: false,
+      contextmenu: true,
       lineNumbers: (line) => formatLineNumber(line),
       lineNumbersMinChars: 4,
       folding: true,
@@ -118,8 +120,9 @@ function createOrSwitchEditor(monaco) {
       state.editor.updateOptions({ fontSize: state.fontSize });
     }, { passive: false });
 
-    // Context menu
+    // Context menu (custom HTML only in E2E, otherwise extend Monaco menu)
     initContextMenu();
+    registerMonacoContextActions();
 
     // Restack on scroll/layout (margin re-renders)
     state.editor.onDidScrollChange(() => scheduleStackAndRecalc());
@@ -217,6 +220,7 @@ document.addEventListener('click', async (e) => {
 });
 
 function applyTheme(theme) {
+  state.theme = theme;
   const effective = theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
   document.documentElement.setAttribute('data-theme', effective);
   try {
@@ -252,6 +256,8 @@ async function initMonaco() {
     log.debug('Monaco loaded');
     state.monaco = monaco;
     createOrSwitchEditor(state.monaco);
+    // Apply current theme immediately
+    applyTheme(state.theme || 'system');
     // apply current theme to Monaco when ready
     const current = document.documentElement.getAttribute('data-theme') || (state.theme || 'system');
     applyTheme(current);
@@ -404,10 +410,12 @@ function ensureTypeOverlay() {
 }
 
 function typeLabelForLine(model, i) {
+  const lineText = model.getLineContent(i);
+  const trimmed = lineText.trim();
+  if (!trimmed) return '';
   const fromMapRaw = state.lineTypeMap.get(i) || '';
   let fromMap = fromMapRaw;
   if (fromMap.startsWith('[')) {
-    const trimmed = model.getLineContent(i).trim();
     if (!trimmed.startsWith('- ')) fromMap = '';
   }
   return fromMap || getLineType(model, i) || '';
@@ -625,7 +633,13 @@ function indexForYamlArrayLine(model, lineNumber) {
 
 // Context menu
 function initContextMenu() {
+  // Show custom HTML context menu only in E2E mode to keep native/Monaco menu for users
   const menu = document.getElementById('context-menu');
+  if (!state.isE2E) {
+    // Ensure hidden if not used
+    if (menu) menu.classList.add('hidden');
+    return;
+  }
   const show = (e) => {
     e.preventDefault();
     menu.style.left = `${e.clientX}px`;
@@ -633,8 +647,8 @@ function initContextMenu() {
     menu.classList.remove('hidden');
   };
   const wrapper = document.getElementById('editor-container');
-  if (wrapper) wrapper.addEventListener('contextmenu', show);
-  editorContainer.addEventListener('contextmenu', show);
+  if (wrapper) wrapper.addEventListener('contextmenu', show, { capture: true });
+  editorContainer.addEventListener('contextmenu', show, { capture: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu.classList.add('hidden'); });
   document.addEventListener('click', () => menu.classList.add('hidden'));
   menu.addEventListener('click', (e) => {
@@ -643,6 +657,30 @@ function initContextMenu() {
     menu.classList.add('hidden');
     handleInsertAction(action);
   });
+}
+
+function registerMonacoContextActions() {
+  if (!state.monaco || !state.editor) return;
+  const actions = [
+    { id: 'sz-insert-string', label: 'Insert String', action: () => handleInsertAction('insert-string') },
+    { id: 'sz-insert-array', label: 'Insert Array', action: () => handleInsertAction('insert-array') },
+    { id: 'sz-insert-scalar', label: 'Insert Scalar', action: () => handleInsertAction('insert-scalar') }
+  ];
+  for (const a of actions) {
+    // Avoid duplicate registration
+    try {
+      state.editor.addAction({
+        id: a.id,
+        label: a.label,
+        keybindings: [],
+        precondition: undefined,
+        keybindingContext: undefined,
+        contextMenuGroupId: '9_cutcopypaste',
+        contextMenuOrder: 9.1,
+        run: a.action
+      });
+    } catch {}
+  }
 }
 
 function handleInsertAction(action) {
@@ -732,6 +770,7 @@ function handleInsertAction(action) {
     document.documentElement.setAttribute('data-e2e', '1');
   }
   initLogger(env.LOG_LEVEL);
+  state.isE2E = !!env.E2E_TEST;
   await initMonaco();
   // Expose test hooks if in E2E mode
   if (env.E2E_TEST) {
@@ -764,6 +803,12 @@ function handleInsertAction(action) {
         const max = m.getLineCount();
         for (let i = 1; i <= max; i++) if (isFoldableLine(m, i, lang)) out.push(i);
         return out;
+      },
+      hasAction: (id) => {
+        try { return !!state.editor?.getAction?.(id); } catch { return false; }
+      },
+      runAction: async (id) => {
+        try { const a = state.editor?.getAction?.(id); if (!a) return false; await a.run(); return true; } catch { return false; }
       },
       getLogs: () => loggerBuffer.slice(),
       foldAll: () => state.editor?.trigger('test', 'editor.foldAll'),

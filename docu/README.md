@@ -10,16 +10,22 @@ This document describes the current state of the implementation and usage.
 - Tabs: open multiple files simultaneously, switch via tab bar.
 - Line number gutter shows per-line type hints; YAML array items include a computed index like `[0]`.
 - Dark/Light/System theme selection with Electron native theme integration.
+- Editor theme is synchronized with app theme (Monaco `vs`/`vs-dark`).
 - File history stored locally and exposed under File → Recent Files.
 - Ctrl + mouse wheel zoom to change editor font size.
-- Context menu: Insert String, Insert Array, Insert Scalar (YAML/JSON with simple templates).
+- Context menu integrated into Monaco’s native context menu with Structzilla actions:
+  - Insert String / Insert Array / Insert Scalar
+  - YAML: `: ""` (cursor at line start), `- ` (cursor one line above for array name), `: ` (cursor at line start)
+  - JSON: `"key": ""`, `"key": [\n  \n]`, `"key": ` (cursor at key)
 - Settings dialog to change theme (default: system) and history size (default: 10).
 - Demo files under `resources/demo` including YAML anchors/aliases and custom `!include` examples.
 
 ## Notable Notes
 
 - YAML/JSON type hints currently use heuristics. For production, prefer AST-based mapping using `yaml` (CST) and `jsonc-parser` ranges.
-- Right-of-line-number display is implemented by customizing Monaco `lineNumbers` to render both number and type.
+- Right-of-line-number display is implemented via a custom overlay gutter positioned between line numbers and the code area; spacing is enforced to avoid overlap.
+- YAML array indices are shown only on actual bullet lines (lines beginning with `- `). Mapping keys (e.g., `name: "Alternate"`) never display an array index.
+- YAML sequence item offsets from the AST are adjusted to the bullet line when values begin on the next line (e.g., `- &anchor` + nested mapping).
 - The include syntax in the demo (`!include`) is illustrative; no resolver is implemented.
 
 ## Run (Development)

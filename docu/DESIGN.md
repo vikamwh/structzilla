@@ -41,3 +41,13 @@ Structzilla delivers a focused YAML/JSON editing experience, prioritizing readab
 
 - electron-builder configuration provides cross-platform targets; for test, Linux AppImage.
 
+
+## Updates (Current Implementation Details)
+
+- Type gutter is rendered by a custom overlay lane between the line numbers and the code area. The overlay respects Monaco `layoutInfo` and adds padding so labels never overlap the code text.
+- YAML indices appear only on bullet lines (`- `). Mapping keys (e.g., `name: "Alternate"`) are never labeled as array items. AST item offsets are adjusted to the bullet line when values begin on the following line. Offset→line mapping is robust across LF/CRLF via a `lineStarts` table + binary search.
+- The app theme (light/dark/system) drives both CSS variables and the Monaco theme (`vs`/`vs-dark`).
+- Context menu strategy:
+  - Runtime: extend Monaco’s native context menu with Structzilla actions (Insert String/Array/Scalar).
+  - Tests: a small HTML context menu is exposed only in E2E mode for deterministic clicks.
+- Folding icons are drawn in the code area and toggle via Monaco commands. The fold predicate considers YAML `:` lines or bullets with deeper subsequent indentation, and JSON opening `{`/`[` lines.

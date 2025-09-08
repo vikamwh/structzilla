@@ -41,13 +41,9 @@ test('context menu insert string (YAML)', async () => {
   await win.evaluate(({ name, lang, content }) => window.__test.openContent(name, lang, content), { name: 'demo.yaml', lang: 'yaml', content: demoContent });
   const editor = win.locator('[data-testid="editor"]');
   await editor.click();
-  // Ensure context menu visible (force deterministic placement)
-  await win.evaluate(() => {
-    const m = document.getElementById('context-menu');
-    m.style.left = '120px';
-    m.style.top = '120px';
-    m.classList.remove('hidden');
-  });
+  // Open via right-click to ensure our custom menu appears
+  await editor.click({ button: 'right', position: { x: 100, y: 80 } });
+  await expect(win.locator('#context-menu')).toBeVisible();
   await win.locator('[data-testid="ctx-insert-string"]').click();
   const value = await win.evaluate(() => window.__test.getModelValue());
   expect(value.includes(': ""')).toBeTruthy();
@@ -61,13 +57,15 @@ test('context menu insert array and scalar (YAML)', async () => {
   await win.evaluate(() => window.__test.openContent('arr.yaml', 'yaml', 'root:\n'));
   const editor = win.locator('[data-testid="editor"]');
   await editor.click();
-  // Force menu visible
-  await win.evaluate(() => { const m = document.getElementById('context-menu'); m.style.left='120px'; m.style.top='120px'; m.classList.remove('hidden'); });
+  // Open via right-click
+  await editor.click({ button: 'right', position: { x: 120, y: 120 } });
+  await expect(win.locator('#context-menu')).toBeVisible();
   await win.locator('[data-testid="ctx-insert-array"]').click();
   let value = await win.evaluate(() => window.__test.getModelValue());
   expect(value.includes('- ')).toBeTruthy();
-  // Scalar insert
-  await win.evaluate(() => { const m = document.getElementById('context-menu'); m.classList.remove('hidden'); });
+  // Scalar insert via right-click again
+  await editor.click({ button: 'right', position: { x: 120, y: 130 } });
+  await expect(win.locator('#context-menu')).toBeVisible();
   await win.locator('[data-testid="ctx-insert-scalar"]').click();
   value = await win.evaluate(() => window.__test.getModelValue());
   expect(value.includes(': ')).toBeTruthy();
@@ -362,3 +360,11 @@ test('fold icons presence/absence on demo.yaml lines', async () => {
   expect(linesWithIcons).toEqual(expect.not.arrayContaining([12, 21, 22, 25, 26]));
   await app.close();
 });
+
+
+
+
+
+
+
+
